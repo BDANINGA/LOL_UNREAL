@@ -15,9 +15,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Minion/BaseMinion.h"
 #include "Net/UnrealNetwork.h"
-#include "NiagaraComponent.h"
-#include "NiagaraFunctionLibrary.h"
-#include "NiagaraSystem.h"
+#include "GarenJusticeEffect.h"
 
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
@@ -34,17 +32,6 @@ AChampion_Garen::AChampion_Garen()
     QImpactMaterial = Impact.Object;
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> JudgmentTrail(TEXT("/Game/VFX/Garen/M_GarenJudgmentTrail.M_GarenJudgmentTrail"));
     EBladeTrailMaterial = JudgmentTrail.Object;
-    static ConstructorHelpers::FObjectFinder<UNiagaraSystem> REffectAsset(
-        TEXT("/Game/Level/garen/garen_tex/ns_garen_r.ns_garen_r"));
-    if (REffectAsset.Succeeded())
-    {
-        REffectSystem = REffectAsset.Object;
-    }
-    else
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Garen R Niagara effect failed to load."));
-    }
-
     WShieldComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("GarenWShield"));
     WShieldComponent->SetupAttachment(RootComponent);
     WShieldComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -572,7 +559,7 @@ void AChampion_Garen::Server_Skill_R_Implementation(AActor* TargetActor)
 
     if (SkillDamage <= 0.0f) return;
 
-    Multicast_SpawnREffect(TargetChampion->GetActorLocation());
+    Multicast_SpawnREffect(TargetChampion, TargetChampion->GetCharacterMovement()->GetActorFeetLocation());
 
     UGameplayStatics::ApplyDamage(
         TargetChampion,
@@ -583,72 +570,15 @@ void AChampion_Garen::Server_Skill_R_Implementation(AActor* TargetActor)
     );
 }
 
-void AChampion_Garen::Multicast_SpawnREffect_Implementation(FVector SpawnLocation)
+void AChampion_Garen::Multicast_SpawnREffect_Implementation(ACharacter* Target, FVector_NetQuantize FootLocation)
 {
-    SpawnREffect(SpawnLocation);
+    if (GetNetMode() == NM_DedicatedServer) return;
+    if (auto* Strike = GetWorld()->SpawnActor<AGarenJusticeEffect>(FootLocation, FRotator::ZeroRotator))
+    {
+        Strike->SetTarget(Target);
+    }
 }
 
-void AChampion_Garen::SpawnREffect(FVector SpawnLocation)
-{
-    if (!GetWorld()) return;
-
-    if (!REffectSystem)
-    {
-        REffectSystem = LoadObject<UNiagaraSystem>(
-            nullptr,
-            TEXT("/Game/Level/garen/garen_tex/ns_garen_r.ns_garen_r")
-        );
-    }
-
-    if (!REffectSystem)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Garen R Niagara effect skipped: REffectSystem is null."));
-        return;
-    }
-
-    const FVector FinalLocation = SpawnLocation + REffectLocationOffset;
-    UNiagaraComponent* EffectComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-        GetWorld(),
-        REffectSystem,
-        FinalLocation,
-        REffectRotation,
-        REffectScale,
-        true,
-        true,
-        ENCPoolMethod::None,
-        true
-    );
-
-    if (!EffectComponent)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Garen R Niagara effect spawn failed."));
-        return;
-    }
-
-    const TWeakObjectPtr<UNiagaraComponent> EffectWeak(EffectComponent);
-    FTimerHandle DestroyEffectTimerHandle;
-    GetWorldTimerManager().SetTimer(
-        DestroyEffectTimerHandle,
-        FTimerDelegate::CreateLambda([EffectWeak]()
-        {
-            if (EffectWeak.IsValid())
-            {
-                EffectWeak->DestroyComponent();
-            }
-        }),
-        FMath::Max(REffectLifeTime, 0.05f),
-        false
-    );
-
-    UE_LOG(
-        LogTemp,
-        Warning,
-        TEXT("Garen R Niagara effect spawned. Location=%s Scale=%s LifeTime=%.2f"),
-        *FinalLocation.ToString(),
-        *REffectScale.ToString(),
-        REffectLifeTime
-    );
-}
 void AChampion_Garen::UpdateRChaseToCast()
 {
     if (bIsStunned || bIsKnockedBack || !IsValid(ReservedRTarget))

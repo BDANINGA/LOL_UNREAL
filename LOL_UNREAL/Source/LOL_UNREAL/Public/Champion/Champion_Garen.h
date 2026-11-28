@@ -155,9 +155,7 @@ protected:
     void Server_Skill_R(AActor* TargetActor);
 
     UFUNCTION(NetMulticast, Reliable)
-    void Multicast_SpawnREffect(FVector SpawnLocation);
-
-    void SpawnREffect(FVector SpawnLocation);
+    void Multicast_SpawnREffect(ACharacter* Target, FVector_NetQuantize FootLocation);
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | Skills")
     float R_DefaultRange = 400.0f;
@@ -165,20 +163,6 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | Skills")
     float R_MissingHPRatio = 0.25f;
 
-    UPROPERTY()
-    TObjectPtr<class UNiagaraSystem> REffectSystem;
-
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | R | Visual")
-    FVector REffectLocationOffset = FVector(0.0f, 0.0f, 20.0f);
-
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | R | Visual")
-    FVector REffectScale = FVector(3.0f, 3.0f, 10.0f);
-
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | R | Visual")
-    FRotator REffectRotation = FRotator::ZeroRotator;
-
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | R | Visual")
-    float REffectLifeTime = 3.0f;
 	FTimerHandle UltTimerHandle;
 
     UPROPERTY()
