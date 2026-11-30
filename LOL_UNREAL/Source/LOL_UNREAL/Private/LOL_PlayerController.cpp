@@ -21,6 +21,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Widget/LOL_DamageVignetteWidget.h"
 #include "Widget/LOL_GameResultWidget.h"
+#include "Widget/LOL_ScoreboardWidget.h"
 #include "Widget/LOL_ShopInputProcessor.h"
 
 #include "Component/LOL_MoveComponent.h"
@@ -270,6 +271,7 @@ void ALOL_PlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		QuitConfirmWidget->RemoveFromParent();
 		QuitConfirmWidget = nullptr;
 	}
+	HideScoreboard();
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -347,6 +349,7 @@ void ALOL_PlayerController::UpdateMatchResult()
 	GameResultWidget = CreateWidget<ULOL_GameResultWidget>(this, ULOL_GameResultWidget::StaticClass());
 	if (GameResultWidget)
 	{
+		HideScoreboard();
 		GameResultWidget->SetVictory(bVictory);
 		GameResultWidget->AddToPlayerScreen(5000);
 	}
@@ -369,6 +372,8 @@ void ALOL_PlayerController::SetupInputComponent()
 		EnhancedInputComponent->BindAction(AKeyAction, ETriggerEvent::Started, this, &ALOL_PlayerController::OnAKey);
 	}
 
+	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ALOL_PlayerController::ShowScoreboard);
+	InputComponent->BindKey(EKeys::Tab, IE_Released, this, &ALOL_PlayerController::HideScoreboard);
 	InputComponent->BindKey(EKeys::P, IE_Pressed, this, &ALOL_PlayerController::OnToggleShop);
 	InputComponent->BindKey(EKeys::B, IE_Pressed, this, &ALOL_PlayerController::OnRecall);
 	InputComponent->BindKey(EKeys::D, IE_Pressed, this, &ALOL_PlayerController::OnSummonerSpell1);
@@ -387,6 +392,25 @@ void ALOL_PlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Eight, IE_Pressed, this, &ALOL_PlayerController::DebugResetGame);
 }
 
+void ALOL_PlayerController::ShowScoreboard()
+{
+    if (!IsLocalController() || GameResultWidget || (QuitConfirmWidget && QuitConfirmWidget->IsInViewport())) return;
+    if (!ScoreboardWidget)
+        ScoreboardWidget = CreateWidget<ULOL_ScoreboardWidget>(this, ULOL_ScoreboardWidget::StaticClass());
+    if (ScoreboardWidget && !ScoreboardWidget->IsInViewport()) ScoreboardWidget->AddToPlayerScreen(45);
+}
+
+void ALOL_PlayerController::HideScoreboard()
+{
+    if (ScoreboardWidget && ScoreboardWidget->IsInViewport()) ScoreboardWidget->RemoveFromParent();
+}
+
+void ALOL_PlayerController::FlushPressedKeys()
+{
+    HideScoreboard();
+    Super::FlushPressedKeys();
+}
+
 void ALOL_PlayerController::OnQuitGame()
 {
 	if (!IsLocalController())
@@ -400,6 +424,7 @@ void ALOL_PlayerController::OnQuitGame()
 		return;
 	}
 
+	HideScoreboard();
 	QuitConfirmWidget = CreateWidget<ULOL_QuitConfirmWidget>(this, ULOL_QuitConfirmWidget::StaticClass());
 	if (!QuitConfirmWidget)
 	{
@@ -975,7 +1000,7 @@ void ALOL_PlayerController::Server_BuyItem_Implementation(FName ItemName)
 
 	const FName PurchasedItemName = ItemData.Name.IsNone() ? ItemName : ItemData.Name;
 	PurchasedItemNames.Add(PurchasedItemName);
-	Client_OnInventoryChanged(PurchasedItemNames);
+	PublishInventory();
 }
 
 void ALOL_PlayerController::Server_SellItem_Implementation(int32 ItemSlotIndex)
@@ -1039,7 +1064,7 @@ void ALOL_PlayerController::Server_SellItem_Implementation(int32 ItemSlotIndex)
 		AfterStat.MoveSpeed
 	);
 
-	Client_OnInventoryChanged(PurchasedItemNames);
+	PublishInventory();
 }
 
 void ALOL_PlayerController::UpdateCursorSelection()
@@ -1322,6 +1347,16 @@ void ALOL_PlayerController::Client_OnItemPurchased_Implementation(FName ItemName
 		LOLHUD->AddItemIcon(IconTexture);
 		UE_LOG(LogTemp, Log, TEXT("Shop item icon added to HUD. Item=%s"), *ItemName.ToString());
 	}
+}
+
+void ALOL_PlayerController::PublishInventory()
+{
+    if (ALOL_PlayerState* PS = GetPlayerState<ALOL_PlayerState>())
+    {
+        PS->ScoreboardItems = PurchasedItemNames;
+        PS->ForceNetUpdate();
+    }
+    Client_OnInventoryChanged(PurchasedItemNames);
 }
 
 void ALOL_PlayerController::Client_OnInventoryChanged_Implementation(const TArray<FName>& ItemNames)

@@ -37,6 +37,9 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Score")
 	int32 MinionKills = 0;
 
+	UPROPERTY(Replicated)
+	TArray<FName> ScoreboardItems;
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void CopyProperties(APlayerState* NewPlayerState) override;
 
