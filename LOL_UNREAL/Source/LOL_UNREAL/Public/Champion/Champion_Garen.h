@@ -38,7 +38,26 @@ protected:
 
     void EndQBuff();
 
+    UPROPERTY(ReplicatedUsing=OnRep_QEmpowered)
     bool bQEmpowered = false;
+
+    UFUNCTION()
+    void OnRep_QEmpowered();
+
+    UFUNCTION(NetMulticast, Unreliable)
+    void Multicast_ShowQImpact(ACharacter* Target, FVector_NetQuantize Location);
+
+    UPROPERTY()
+    TObjectPtr<class UMaterialInterface> QBladeMaterial;
+
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> QImpactMaterial;
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UMaterialInstanceDynamic> QBladeInstance;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInterface> PreviousBladeOverlay;
 
     FTimerHandle Q_BuffTimerHandle;
 
@@ -59,6 +78,7 @@ protected:
 
     void EndWBuff();
 
+    UPROPERTY(ReplicatedUsing=UpdateWShieldVisual)
     bool bWActive = false;
     FChampionStat W_OriginalStat;
     FTimerHandle W_BuffTimerHandle;
@@ -76,7 +96,7 @@ protected:
     TObjectPtr<class UStaticMeshComponent> WShieldComponent;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | W | Visual")
-    FVector WShieldRelativeLocation = FVector(0.0f, 0.0f, 80.0f);
+    FVector WShieldRelativeLocation = FVector::ZeroVector;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | W | Visual")
     FRotator WShieldRelativeRotation = FRotator::ZeroRotator;
@@ -84,11 +104,20 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | W | Visual")
     FVector WShieldRelativeScale = FVector(2.5f, 2.5f, 2.5f);
 
-    UFUNCTION(NetMulticast, Reliable)
-    void Multicast_SetWShieldVisible(bool bVisible);
+    UPROPERTY(EditDefaultsOnly, Category = "Garen | W | Visual")
+    float WShieldOrbitDegreesPerSecond = 165.f;
+
+    UFUNCTION()
+    void UpdateWShieldVisual();
 
     UFUNCTION(Server, Reliable, WithValidation)
     void Server_Skill_E();
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UGarenJudgmentTrailComponent> EBladeTrail;
+
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> EBladeTrailMaterial;
 
     void ApplyEDamageTick();
     void EndESpin();
@@ -126,9 +155,7 @@ protected:
     void Server_Skill_R(AActor* TargetActor);
 
     UFUNCTION(NetMulticast, Reliable)
-    void Multicast_SpawnREffect(FVector SpawnLocation);
-
-    void SpawnREffect(FVector SpawnLocation);
+    void Multicast_SpawnREffect(ACharacter* Target, FVector_NetQuantize FootLocation);
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | Skills")
     float R_DefaultRange = 400.0f;
@@ -136,20 +163,6 @@ protected:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | Skills")
     float R_MissingHPRatio = 0.25f;
 
-    UPROPERTY()
-    TObjectPtr<class UNiagaraSystem> REffectSystem;
-
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | R | Visual")
-    FVector REffectLocationOffset = FVector(0.0f, 0.0f, 20.0f);
-
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | R | Visual")
-    FVector REffectScale = FVector(3.0f, 3.0f, 10.0f);
-
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | R | Visual")
-    FRotator REffectRotation = FRotator::ZeroRotator;
-
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Garen | R | Visual")
-    float REffectLifeTime = 3.0f;
 	FTimerHandle UltTimerHandle;
 
     UPROPERTY()

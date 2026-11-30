@@ -1,9 +1,12 @@
 #include "Champion/Champion_Garen.h"
+#include "GarenJudgmentTrailComponent.h"
 
 #include "Component/Champion_SkillComponent.h"
 #include "Component/LOL_StateComponent.h"
 #include "Component/LOL_MoveComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/MaterialBillboardComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/SkeletalMeshComponent.h"
 
 #include "Component/LOL_AttackComponent.h"
@@ -12,11 +15,10 @@
 #include "Kismet/GameplayStatics.h"
 #include "Minion/BaseMinion.h"
 #include "Net/UnrealNetwork.h"
-#include "NiagaraComponent.h"
-#include "NiagaraFunctionLibrary.h"
-#include "NiagaraSystem.h"
+#include "GarenJusticeEffect.h"
 
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameStateBase.h"
 
 #include "UObject/ConstructorHelpers.h"
 
@@ -24,22 +26,23 @@ AChampion_Garen::AChampion_Garen()
 {
     ChampionName = TEXT("Garen");
     SetChampionData(ChampionName);
-    static ConstructorHelpers::FObjectFinder<UNiagaraSystem> REffectAsset(
-        TEXT("/Game/Level/garen/garen_tex/ns_garen_r.ns_garen_r"));
-    if (REffectAsset.Succeeded())
-    {
-        REffectSystem = REffectAsset.Object;
-    }
-    else
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Garen R Niagara effect failed to load."));
-    }
-
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Blade(TEXT("/Game/VFX/Garen/M_GarenDecisiveBlade.M_GarenDecisiveBlade"));
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Impact(TEXT("/Game/VFX/Garen/M_GarenDecisiveStrike.M_GarenDecisiveStrike"));
+    QBladeMaterial = Blade.Object;
+    QImpactMaterial = Impact.Object;
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> JudgmentTrail(TEXT("/Game/VFX/Garen/M_GarenJudgmentTrail.M_GarenJudgmentTrail"));
+    EBladeTrailMaterial = JudgmentTrail.Object;
     WShieldComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("GarenWShield"));
     WShieldComponent->SetupAttachment(RootComponent);
     WShieldComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     WShieldComponent->SetGenerateOverlapEvents(false);
     WShieldComponent->SetCastShadow(false);
+    WShieldComponent->bDisallowNanite = true;
+    WShieldComponent->SetCanEverAffectNavigation(false);
+    WShieldComponent->SetUsingAbsoluteRotation(true);
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> ShieldMaterial(
+        TEXT("/Game/VFX/Garen/M_GarenCourageShield.M_GarenCourageShield"));
+    if (ShieldMaterial.Succeeded()) WShieldComponent->SetMaterial(0, ShieldMaterial.Object);
     WShieldComponent->SetHiddenInGame(true);
     WShieldComponent->SetVisibility(false, true);
     WShieldComponent->SetRelativeLocation(WShieldRelativeLocation);
@@ -58,33 +61,30 @@ AChampion_Garen::AChampion_Garen()
     }
 }
 
-void AChampion_Garen::Multicast_SetWShieldVisible_Implementation(bool bVisible)
+void AChampion_Garen::UpdateWShieldVisual()
 {
-    if (!WShieldComponent) return;
+    if (GetNetMode() == NM_DedicatedServer) return;
 
-    const FVector ShieldLocation = WShieldRelativeLocation.IsNearlyZero()
-        ? FVector(0.0f, 0.0f, 80.0f)
-        : WShieldRelativeLocation;
-    const FVector ShieldScale = WShieldRelativeScale.GetMin() < 0.5f
-        ? FVector(2.5f, 2.5f, 2.5f)
-        : WShieldRelativeScale;
+    const bool bShow = bWActive && !StateComponent->HasStatusTag(LOLTags::State_Dead);
+    if (WShieldComponent->GetVisibleFlag() != bShow)
+    {
+        WShieldComponent->SetVisibility(bShow);
+        WShieldComponent->SetHiddenInGame(!bShow);
+        if (bShow)
+        {
+            WShieldComponent->SetRelativeLocation(WShieldRelativeLocation);
+            WShieldComponent->SetRelativeScale3D(WShieldRelativeScale);
+        }
+    }
+    if (!bShow) return;
 
-    WShieldComponent->SetRelativeLocation(ShieldLocation);
-    WShieldComponent->SetRelativeRotation(WShieldRelativeRotation);
-    WShieldComponent->SetRelativeScale3D(ShieldScale);
-    WShieldComponent->SetVisibility(bVisible, true);
-    WShieldComponent->SetHiddenInGame(!bVisible, true);
-
-    UE_LOG(
-        LogTemp,
-        Warning,
-        TEXT("Garen W shield visible=%d Mesh=%s Location=%s Scale=%s"),
-        bVisible ? 1 : 0,
-        WShieldComponent->GetStaticMesh() ? *WShieldComponent->GetStaticMesh()->GetName() : TEXT("None"),
-        *ShieldLocation.ToString(),
-        *ShieldScale.ToString()
-    );
+    // The four shields share a central pivot. World yaw keeps the orbit smooth when Garen turns.
+    const AGameStateBase* GameState = GetWorld()->GetGameState();
+    const double Now = GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+    const float Angle = FMath::Fmod(Now * WShieldOrbitDegreesPerSecond, 360.0);
+    WShieldComponent->SetWorldRotation(FRotator(0.f, Angle, 0.f).Quaternion() * WShieldRelativeRotation.Quaternion());
 }
+
 void AChampion_Garen::Skill_Q()
 {
     if (!IsLocallyControlled()) return;
@@ -105,6 +105,8 @@ void AChampion_Garen::Server_Skill_Q_Implementation()
     const float BuffDuration = QData.Duration.IsValidIndex(SkillLevelIdx) ? QData.Duration[SkillLevelIdx] : Q_DefaultDuration;
 
     bQEmpowered = true;
+    OnRep_QEmpowered();
+    ForceNetUpdate();
 
     // 1. 현재 재생 중인 평타 애니메이션을 즉시 끊어버립니다.
     if (UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
@@ -152,19 +154,52 @@ void AChampion_Garen::OnBasicAttackHit(ACharacter* Target)
 
     TargetChampion->Multicast_ApplySilence(SilenceDuration);
 
-    bQEmpowered = false;
     GetWorldTimerManager().ClearTimer(Q_BuffTimerHandle);
+    Multicast_ShowQImpact(Target, Target->GetActorLocation());
+    EndQBuff();
+}
 
-    if (GetCharacterMovement() && StatComponent)
+void AChampion_Garen::OnRep_QEmpowered()
+{
+    if (GetNetMode() == NM_DedicatedServer || !QBladeMaterial) return;
+    if (bQEmpowered)
     {
-        const float BaseMoveSpeed = StatComponent->GetStat().MoveSpeed > 0.f ? StatComponent->GetStat().MoveSpeed : 330.0f;
-        GetCharacterMovement()->MaxWalkSpeed = BaseMoveSpeed;
+        if (!QBladeInstance) QBladeInstance = UMaterialInstanceDynamic::Create(QBladeMaterial, this);
+        if (GetMesh()->GetOverlayMaterial() != QBladeInstance)
+        {
+            PreviousBladeOverlay = GetMesh()->GetOverlayMaterial();
+            GetMesh()->SetOverlayMaterial(QBladeInstance);
+        }
+        QBladeInstance->SetScalarParameterValue(TEXT("StartTime"), GetWorld()->GetTimeSeconds());
     }
+    else if (QBladeInstance && GetMesh()->GetOverlayMaterial() == QBladeInstance)
+    {
+        GetMesh()->SetOverlayMaterial(PreviousBladeOverlay);
+        PreviousBladeOverlay = nullptr;
+    }
+}
+
+void AChampion_Garen::Multicast_ShowQImpact_Implementation(ACharacter* Target, FVector_NetQuantize Location)
+{
+    if (GetNetMode() == NM_DedicatedServer || !IsValid(Target) || !QImpactMaterial) return;
+    auto* Flash = NewObject<UMaterialBillboardComponent>(Target);
+    auto* Material = UMaterialInstanceDynamic::Create(QImpactMaterial, Flash);
+    Material->SetScalarParameterValue(TEXT("StartTime"), GetWorld()->GetTimeSeconds());
+    Flash->AddElement(Material, nullptr, false, 108.f, 108.f, nullptr);
+    Flash->SetWorldLocation(Location);
+    Flash->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Flash->SetGenerateOverlapEvents(false);
+    Flash->SetCanEverAffectNavigation(false);
+    Flash->SetCastShadow(false);
+    Flash->RegisterComponent();
+    FTimerHandle Handle;
+    GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(Flash,
+        [Flash]() { Flash->DestroyComponent(); }), .36f, false);
 }
 
 int32 AChampion_Garen::GetAM_Atk_Idx()
 {
-    if (bQEmpowered)
+    if (HasAuthority() && bQEmpowered)
     {
         // 어택 컴포넌트가 일반 평타를 실행한 직후 바로 다음 틱에 Q 애니메이션으로 덮어씁니다.
         GetWorldTimerManager().SetTimerForNextTick([this]()
@@ -185,6 +220,8 @@ int32 AChampion_Garen::GetAM_Atk_Idx()
 void AChampion_Garen::EndQBuff()
 {
     bQEmpowered = false;
+    OnRep_QEmpowered();
+    ForceNetUpdate();
 
     if (GetCharacterMovement() && StatComponent)
     {
@@ -227,7 +264,8 @@ void AChampion_Garen::Server_Skill_W_Implementation()
 
     bWActive = true;
     StatComponent->SetStat(BuffedStat);
-    Multicast_SetWShieldVisible(true);
+    UpdateWShieldVisual();
+    ForceNetUpdate();
 
     GetWorldTimerManager().ClearTimer(W_BuffTimerHandle);
     GetWorldTimerManager().SetTimer(W_BuffTimerHandle, this, &AChampion_Garen::EndWBuff, Duration, false);
@@ -239,7 +277,8 @@ void AChampion_Garen::EndWBuff()
 
     bWActive = false;
     StatComponent->SetStat(W_OriginalStat);
-    Multicast_SetWShieldVisible(false);
+    UpdateWShieldVisual();
+    ForceNetUpdate();
 }
 
 void AChampion_Garen::Skill_E()
@@ -520,7 +559,7 @@ void AChampion_Garen::Server_Skill_R_Implementation(AActor* TargetActor)
 
     if (SkillDamage <= 0.0f) return;
 
-    Multicast_SpawnREffect(TargetChampion->GetActorLocation());
+    Multicast_SpawnREffect(TargetChampion, TargetChampion->GetCharacterMovement()->GetActorFeetLocation());
 
     UGameplayStatics::ApplyDamage(
         TargetChampion,
@@ -531,72 +570,15 @@ void AChampion_Garen::Server_Skill_R_Implementation(AActor* TargetActor)
     );
 }
 
-void AChampion_Garen::Multicast_SpawnREffect_Implementation(FVector SpawnLocation)
+void AChampion_Garen::Multicast_SpawnREffect_Implementation(ACharacter* Target, FVector_NetQuantize FootLocation)
 {
-    SpawnREffect(SpawnLocation);
+    if (GetNetMode() == NM_DedicatedServer) return;
+    if (auto* Strike = GetWorld()->SpawnActor<AGarenJusticeEffect>(FootLocation, FRotator::ZeroRotator))
+    {
+        Strike->SetTarget(Target);
+    }
 }
 
-void AChampion_Garen::SpawnREffect(FVector SpawnLocation)
-{
-    if (!GetWorld()) return;
-
-    if (!REffectSystem)
-    {
-        REffectSystem = LoadObject<UNiagaraSystem>(
-            nullptr,
-            TEXT("/Game/Level/garen/garen_tex/ns_garen_r.ns_garen_r")
-        );
-    }
-
-    if (!REffectSystem)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Garen R Niagara effect skipped: REffectSystem is null."));
-        return;
-    }
-
-    const FVector FinalLocation = SpawnLocation + REffectLocationOffset;
-    UNiagaraComponent* EffectComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
-        GetWorld(),
-        REffectSystem,
-        FinalLocation,
-        REffectRotation,
-        REffectScale,
-        true,
-        true,
-        ENCPoolMethod::None,
-        true
-    );
-
-    if (!EffectComponent)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("Garen R Niagara effect spawn failed."));
-        return;
-    }
-
-    const TWeakObjectPtr<UNiagaraComponent> EffectWeak(EffectComponent);
-    FTimerHandle DestroyEffectTimerHandle;
-    GetWorldTimerManager().SetTimer(
-        DestroyEffectTimerHandle,
-        FTimerDelegate::CreateLambda([EffectWeak]()
-        {
-            if (EffectWeak.IsValid())
-            {
-                EffectWeak->DestroyComponent();
-            }
-        }),
-        FMath::Max(REffectLifeTime, 0.05f),
-        false
-    );
-
-    UE_LOG(
-        LogTemp,
-        Warning,
-        TEXT("Garen R Niagara effect spawned. Location=%s Scale=%s LifeTime=%.2f"),
-        *FinalLocation.ToString(),
-        *REffectScale.ToString(),
-        REffectLifeTime
-    );
-}
 void AChampion_Garen::UpdateRChaseToCast()
 {
     if (bIsStunned || bIsKnockedBack || !IsValid(ReservedRTarget))
@@ -657,6 +639,25 @@ bool AChampion_Garen::IsMoveInputBlocked() const
 void AChampion_Garen::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+    if (bWActive) UpdateWShieldVisual();
+    if (bIsSpinning && GetNetMode() != NM_DedicatedServer && EBladeTrailMaterial &&
+        !StateComponent->HasStatusTag(LOLTags::State_Dead))
+    {
+        if (!EBladeTrail)
+        {
+            EBladeTrail = NewObject<UGarenJudgmentTrailComponent>(this, TEXT("GarenJudgmentTrail"));
+            EBladeTrail->SetupAttachment(GetRootComponent());
+            EBladeTrail->SetMaterial(0, EBladeTrailMaterial);
+            EBladeTrail->AddTickPrerequisiteComponent(GetMesh());
+            EBladeTrail->RegisterComponent();
+        }
+        EBladeTrail->SetComponentTickEnabled(true);
+    }
+    if (HasAuthority() && bQEmpowered && StateComponent->HasStatusTag(LOLTags::State_Dead))
+    {
+        GetWorldTimerManager().ClearTimer(Q_BuffTimerHandle);
+        EndQBuff();
+    }
 
     if (bIsSpinning && ChampionResource.EMontage.IsValidIndex(AM_SKIll_E_IDX))
     {
@@ -677,7 +678,9 @@ void AChampion_Garen::Tick(float DeltaTime)
 void AChampion_Garen::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
     Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+    DOREPLIFETIME(AChampion_Garen, bWActive);
     DOREPLIFETIME(AChampion_Garen, bIsSpinning);
+    DOREPLIFETIME(AChampion_Garen, bQEmpowered);
 }
 void AChampion_Garen::EndRCastLock()
 {

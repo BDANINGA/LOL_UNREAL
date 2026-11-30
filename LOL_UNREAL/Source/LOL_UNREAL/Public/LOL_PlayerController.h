@@ -41,6 +41,7 @@ class LOL_UNREAL_API ALOL_PlayerController : public APlayerController
 public:
 	ALOL_PlayerController();
 
+	class UTexture2D* LoadItemIconTexture(FName ItemName);
 	void SetSelectedChampionClass(TSubclassOf<class ABaseChampion> InChampionClass);
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Player Data")
@@ -127,6 +128,7 @@ protected:
 	virtual void OnPossess(APawn* InPawn) override;
 	virtual void OnRep_Pawn() override;
 
+	virtual void FlushPressedKeys() override;
 	virtual void SetupInputComponent() override;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	class UInputMappingContext* DefaultMappingContext;
@@ -185,7 +187,11 @@ private:
 	bool IsExpandedClickableAttackTarget(AActor* TargetActor) const;
 	bool IsInShopRange() const;
 	bool FindItemData(FName ItemName, struct FItemData& OutItemData) const;
-	class UTexture2D* LoadItemIconTexture(FName ItemName);
+	void PublishInventory();
+	void ShowScoreboard();
+	void HideScoreboard();
+	UPROPERTY(Transient)
+	TObjectPtr<class ULOL_ScoreboardWidget> ScoreboardWidget;
 	void BindShopWidgetButtons();
 	bool DoesButtonLookLikeBuyButton(class UButton* Button) const;
 	bool DoesButtonLookLikeSellButton(class UButton* Button) const;

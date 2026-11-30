@@ -68,6 +68,7 @@ void ALOL_PlayerState::GetLifetimeReplicatedProps(
 	DOREPLIFETIME(ALOL_PlayerState, Deaths);
 	DOREPLIFETIME(ALOL_PlayerState, Assists);
 	DOREPLIFETIME(ALOL_PlayerState, MinionKills);
+	DOREPLIFETIME(ALOL_PlayerState, ScoreboardItems);
 }
 
 void ALOL_PlayerState::CopyProperties(APlayerState* NewPlayerState)
