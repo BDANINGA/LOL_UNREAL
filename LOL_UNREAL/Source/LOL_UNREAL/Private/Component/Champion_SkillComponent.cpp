@@ -31,13 +31,16 @@ void UChampion_SkillComponent::Client_UpdateHUDCooldown_Implementation(FName Ski
 {
     if (Owner && Owner->IsLocallyControlled())
     {
-        APlayerController* PC = Cast<APlayerController>(Owner->GetController());
-        if (PC)
+        if (APlayerController* PC = Cast<APlayerController>(Owner->GetController()))
         {
-            ALOL_HUD* MyHUD = Cast<ALOL_HUD>(PC->GetHUD());
-            if (MyHUD)
+            if (ALOL_HUD* MyHUD = Cast<ALOL_HUD>(PC->GetHUD()))
             {
-                MyHUD->UpdateSkillCoolDown(SkillName, CoolLocalEndTime, CoolEndTime);
+                // CoolLocalEndTime을 "남은 쿨타임(초)"으로 전달받았을 때 클라이언트 로컬 시간 기준으로 변환
+                const float ClientNow = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+                const float RemainingCooldown = FMath::Max(0.0f, CoolLocalEndTime);
+                const float ClientLocalEndTime = (RemainingCooldown > 0.0f) ? (ClientNow + RemainingCooldown) : ClientNow;
+
+                MyHUD->UpdateSkillCoolDown(SkillName, ClientLocalEndTime, CoolEndTime);
             }
         }
     }
@@ -115,7 +118,7 @@ bool UChampion_SkillComponent::TryCastSkill(FName SkillName, int32 SkillLevel)
 
     SkillData->CooldownEndTime = CurrentTime + FinalCooldown;
 
-    Client_UpdateHUDCooldown(SkillName, SkillData->CooldownEndTime, FinalCooldown);
+    Client_UpdateHUDCooldown(SkillName, FinalCooldown, FinalCooldown);
     Owner->BeginSkillCast(SkillData->CastTime);
 
     return true;
