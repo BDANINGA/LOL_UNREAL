@@ -285,6 +285,33 @@ void AVisionManager::UpdateFoW()
             ApplyLocalVisibility(Enemy, bVisible);
         }
     }
+
+    // --------------------------------------------------
+    // 5. 정글 몬스터(LOLTags::Team_Jungle)는 현재 팀 시야 안에서만 보이게
+    // --------------------------------------------------
+
+    for (TActorIterator<AActor> It(World); It; ++It)
+    {
+        AActor* Candidate = *It;
+        if (!IsValid(Candidate) || Candidate == LocalPlayerPawn)
+            continue;
+
+        const auto* CandidateState = Candidate->FindComponentByClass<ULOL_StateComponent>();
+        if (!CandidateState || !CandidateState->HasStatusTag(LOLTags::Team_Jungle))
+            continue;
+
+        bool bCanSeeJungle = false;
+        for (const ULOL_VisionComponent* Source : *ActiveVisionComponents)
+        {
+            if (CanSourceSeeActor(Source, Candidate))
+            {
+                bCanSeeJungle = true;
+                break;
+            }
+        }
+
+        ApplyLocalVisibility(Candidate, bCanSeeJungle);
+    }
 }
 
 void AVisionManager::SetBushRegions(const TArray<FBox>& Regions)
