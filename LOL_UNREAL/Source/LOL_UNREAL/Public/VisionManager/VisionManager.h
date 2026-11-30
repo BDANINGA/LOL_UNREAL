@@ -57,10 +57,10 @@ public:
 	UMaterialInterface* VisionBrushMaterial;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vision|Map")
-	FVector2D MapMinBounds = FVector2D(-5000.0f, -5000.0f);
+	FVector2D MapMinBounds = FVector2D(-4250.0f, -8220.0f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vision|Map")
-	FVector2D MapMaxBounds = FVector2D(5000.0f, 5000.0f);
+	FVector2D MapMaxBounds = FVector2D(-4250.0f + 11900.0f, -8220.0f + 11900.0f);
 
 private:
 	TArray<FBox> BushRegions;
