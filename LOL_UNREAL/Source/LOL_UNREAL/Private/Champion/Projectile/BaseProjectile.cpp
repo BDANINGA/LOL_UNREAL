@@ -216,6 +216,26 @@ void ABaseProjectile::SetMeshTransform(FVector InScale, FRotator InRelativeRotat
 
 void ABaseProjectile::ApplyProjectileVisual()
 {
+    if (ReplicatedNiagara)
+    {
+        if (MeshComp)
+        {
+            MeshComp->SetStaticMesh(nullptr);
+            MeshComp->SetVisibility(false);
+        }
+        if (NiagaraComp)
+        {
+            NiagaraComp->SetAsset(ReplicatedNiagara);
+            NiagaraComp->SetVisibility(true);
+            if (bIsActive)
+            {
+                NiagaraComp->Activate(true);
+                NiagaraComp->ReinitializeSystem();
+            }
+        }
+        return;
+    }
+
     if (NiagaraComp)
     {
         NiagaraComp->SetAsset(nullptr);
@@ -234,18 +254,9 @@ void ABaseProjectile::ApplyProjectileVisual()
 void ABaseProjectile::SetNiagara(UNiagaraSystem* InNiagara)
 {
     ReplicatedMesh = nullptr;
+    ReplicatedNiagara = InNiagara;
 
-    if (MeshComp)
-    {
-        MeshComp->SetStaticMesh(nullptr);
-        MeshComp->SetVisibility(false);
-    }
-
-    if (NiagaraComp && InNiagara)
-    {
-        NiagaraComp->SetAsset(InNiagara);
-        NiagaraComp->SetVisibility(true);
-    }
+    ApplyProjectileVisual();
 }
 
 void ABaseProjectile::OnRep_IsActive()
@@ -263,6 +274,20 @@ void ABaseProjectile::ApplyActiveState()
     SetActorHiddenInGame(!bIsActive);
     CollisionComp->SetCollisionEnabled(bIsActive ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
     CollisionComp->SetGenerateOverlapEvents(bIsActive);
+
+    if (NiagaraComp)
+    {
+        if (bIsActive && NiagaraComp->GetAsset())
+        {
+            NiagaraComp->SetVisibility(true);
+            NiagaraComp->Activate(true);
+            NiagaraComp->ReinitializeSystem();
+        }
+        else if (!bIsActive)
+        {
+            NiagaraComp->Deactivate();
+        }
+    }
 }
 
 void ABaseProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -273,4 +298,5 @@ void ABaseProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
     DOREPLIFETIME(ABaseProjectile, ReplicatedMesh);
     DOREPLIFETIME(ABaseProjectile, ReplicatedMeshScale);
     DOREPLIFETIME(ABaseProjectile, ReplicatedMeshRelativeRotation);
+    DOREPLIFETIME(ABaseProjectile, ReplicatedNiagara);
 }
