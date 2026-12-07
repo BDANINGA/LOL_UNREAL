@@ -34,6 +34,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	UPROPERTY()
 	class APawn* OwnerPawn;
@@ -51,6 +52,7 @@ protected:
 	class UMaterialInstanceDynamic* DecalMID;
 
 private:
+	void RefreshChampionHealthBarTeam();
 	void ApplyJungleMonsterWidgetLayout(class ABaseJungleMonster* JungleMonster);
 	void ApplyBuildingWidgetLayout(class ABaseBuilding* Building);
 

@@ -2,9 +2,12 @@
 
 #include "Component/LOL_UIComponent.h"
 #include "Component/LOL_StatComponent.h"
+#include "Component/LOL_StateComponent.h"
 
 #include "Components/WidgetComponent.h"
 #include "Components/DecalComponent.h"
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 #include "Widget/LOL_ChampionWidget.h"
@@ -16,7 +19,10 @@
 
 ULOL_UIComponent::ULOL_UIComponent()
 {
-    PrimaryComponentTick.bCanEverTick = false;
+    PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.bStartWithTickEnabled = false;
+    PrimaryComponentTick.bAllowTickOnDedicatedServer = false;
+    PrimaryComponentTick.TickInterval = 0.2f;
 	SetIsReplicatedByDefault(true);
 
     ActorWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("ActorWidget"));
@@ -66,6 +72,13 @@ void ULOL_UIComponent::BeginPlay()
             ActorWidget->SetDrawSize(FVector2D(200.f, 20.f));
             ActorWidget->SetRelativeLocation(FVector(0.0f, 0.0f, 200.0f));
 
+            if (GetNetMode() != NM_DedicatedServer)
+            {
+                ActorWidget->InitWidget();
+                RefreshChampionHealthBarTeam();
+                SetComponentTickEnabled(true);
+            }
+
             RangeIndicator->AttachToComponent(Champ->GetRootComponent(), FAttachmentTransformRules::KeepRelativeTransform);
         }
         else if (ABaseJungleMonster* JungleMonster = Cast<ABaseJungleMonster>(OwnerPawn))
@@ -106,6 +119,34 @@ void ULOL_UIComponent::BeginPlay()
         // 원본 머티리얼을 기반으로 복사본(MID)을 만들어 데칼에 씌워줍니다.
         DecalMID = UMaterialInstanceDynamic::Create(BaseDecalMaterial, this);
         RangeIndicator->SetDecalMaterial(DecalMID);
+    }
+}
+
+void ULOL_UIComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+    Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+    RefreshChampionHealthBarTeam();
+}
+
+void ULOL_UIComponent::RefreshChampionHealthBarTeam()
+{
+    // Use the player viewing this screen-space widget, including on a listen server.
+    const ULocalPlayer* Viewer = ActorWidget->GetOwnerPlayer();
+    const APlayerController* PC = Viewer ? Viewer->GetPlayerController(GetWorld()) : nullptr;
+    const ABaseChampion* LocalChampion = PC ? PC->GetPawn<ABaseChampion>() : nullptr;
+    const ABaseChampion* Target = Cast<ABaseChampion>(OwnerPawn);
+    if (!LocalChampion || !LocalChampion->StateComponent || !Target || !Target->StateComponent) return;
+
+    // Possession and the two replicated team tags may arrive in different frames.
+    const auto HasTeam = [](const ULOL_StateComponent* State)
+    {
+        return State->HasStatusTag(LOLTags::Team_Blue) || State->HasStatusTag(LOLTags::Team_Red);
+    };
+    if (!HasTeam(LocalChampion->StateComponent) || !HasTeam(Target->StateComponent)) return;
+
+    if (ULOL_ChampionWidget* Widget = Cast<ULOL_ChampionWidget>(ActorWidget->GetUserWidgetObject()))
+    {
+        Widget->SetEnemyHealthBar(LocalChampion->StateComponent->IsEnemy(Target->StateComponent));
     }
 }
 

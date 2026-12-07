@@ -37,6 +37,8 @@ protected:
     virtual void NativeConstruct() override;
 
 public:
+    ULOL_ChampionWidget(const FObjectInitializer& ObjectInitializer);
+    void SetEnemyHealthBar(bool bIsEnemy);
     void UpdateHP(float Percent);
     void UpdateMP(float Percent);
     void UpdateEXP(float NewEXP, float MaxEXP);
@@ -46,6 +48,12 @@ public:
     void AdjustLayoutForResolution();
 
 private:
+    UPROPERTY()
+    TObjectPtr<UTexture2D> AllyHPTexture;
+
+    UPROPERTY()
+    TObjectPtr<UTexture2D> EnemyHPTexture;
+
     class UProgressBar* GetEXPProgressBar() const;
     void ApplyEXPPercent(float Percent);
 };

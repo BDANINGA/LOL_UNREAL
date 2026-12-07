@@ -3,7 +3,35 @@
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ProgressBar.h"
+#include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
+
+ULOL_ChampionWidget::ULOL_ChampionWidget(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer)
+{
+    static ConstructorHelpers::FObjectFinder<UTexture2D> AllyFill(TEXT("/Game/UI/ChampionWidget/hp_bar_ingame.hp_bar_ingame"));
+    static ConstructorHelpers::FObjectFinder<UTexture2D> EnemyFill(TEXT("/Game/UI/ChampionWidget/enemy_hp_bar.enemy_hp_bar"));
+    AllyHPTexture = AllyFill.Object;
+    EnemyHPTexture = EnemyFill.Object;
+}
+
+void ULOL_ChampionWidget::SetEnemyHealthBar(bool bIsEnemy)
+{
+    UTexture2D* Fill = bIsEnemy ? EnemyHPTexture.Get() : AllyHPTexture.Get();
+    if (!HPbar || !Fill) return;
+
+    // These textures already contain the team colors. A second tint masks the red channel.
+    if (HPbar->GetFillColorAndOpacity() != FLinearColor::White)
+    {
+        HPbar->SetFillColorAndOpacity(FLinearColor::White);
+    }
+    if (HPbar->GetWidgetStyle().FillImage.GetResourceObject() == Fill) return;
+
+    FProgressBarStyle Style = HPbar->GetWidgetStyle();
+    Style.FillImage.SetResourceObject(Fill);
+    HPbar->SetWidgetStyle(Style);
+}
 
 void ULOL_ChampionWidget::NativeConstruct()
 {
