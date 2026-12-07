@@ -176,6 +176,12 @@ private:
 	TObjectPtr<class ULOL_DamageVignetteWidget> DamageVignetteWidget;
 
 	void UpdateMatchResult();
+	void ContinueFromMatch();
+	UFUNCTION(Server, Reliable)
+	void Server_ReturnToLobby();
+	UFUNCTION(Client, Reliable)
+	void Client_KeepResultForLobby(bool bVictory);
+	bool bContinuedFromMatch = false;
 
 	UPROPERTY(Transient)
 	class ULOL_GameResultWidget* GameResultWidget = nullptr;

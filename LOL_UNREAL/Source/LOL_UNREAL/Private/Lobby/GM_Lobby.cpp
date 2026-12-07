@@ -12,9 +12,9 @@ AGM_Lobby::AGM_Lobby()
     bUseSeamlessTravel = true;
 }
 
-void AGM_Lobby::OnPostLogin(AController* NewPlayer)
+void AGM_Lobby::GenericPlayerInitialization(AController* NewPlayer)
 {
-    Super::OnPostLogin(NewPlayer);
+    Super::GenericPlayerInitialization(NewPlayer);
 
     APlayerController* PC = Cast<APlayerController>(NewPlayer);
     if (!PC) return;
@@ -48,7 +48,7 @@ void AGM_Lobby::OnPostLogin(AController* NewPlayer)
                 UE_LOG(
                     LogTemp,
                     Log,
-                    TEXT("Lobby host nickname initialized in PostLogin. Nickname=%s TeamID=%d"),
+                    TEXT("Lobby host nickname initialized. Nickname=%s TeamID=%d"),
                     *PS->Nickname,
                     PS->TeamID);
             }

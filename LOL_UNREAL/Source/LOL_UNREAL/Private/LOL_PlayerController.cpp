@@ -7,6 +7,7 @@
 #include "LOL_PlayerController.h"
 #include "LOL_HUD.h"
 #include "LOL_GameState.h"
+#include "Lobby/LOL_GameInstance.h"
 #include "LOL_PlayerState.h"
 #include "BaseChampion.h"
 #include "Minion/BaseMinion.h"
@@ -300,6 +301,7 @@ void ALOL_PlayerController::PlayerTick(float DeltaTime)
 	if (IsLocalController())
 	{
 		UpdateMatchResult();
+		if (GameResultWidget) return;
 		UpdateCursorSelection();
 		FreeCameraEdgeScroll(DeltaTime);
 
@@ -350,9 +352,53 @@ void ALOL_PlayerController::UpdateMatchResult()
 	if (GameResultWidget)
 	{
 		HideScoreboard();
+		if (QuitConfirmWidget) CancelQuitGame();
+		if (ShopWidget && ShopWidget->IsInViewport()) OnToggleShop();
+		GameResultWidget->OnContinue.BindUObject(this, &ThisClass::ContinueFromMatch);
 		GameResultWidget->SetVictory(bVictory);
 		GameResultWidget->AddToPlayerScreen(5000);
+		GameResultWidget->FocusContinue();
 	}
+}
+
+void ALOL_PlayerController::ContinueFromMatch()
+{
+	bContinuedFromMatch = true;
+	if (ULOL_GameInstance* GI = GetGameInstance<ULOL_GameInstance>())
+	{
+		GI->PendingLobbyResult.Reset();
+	}
+	Server_ReturnToLobby();
+}
+
+void ALOL_PlayerController::Client_KeepResultForLobby_Implementation(bool bVictory)
+{
+	if (!bContinuedFromMatch)
+	{
+		if (ULOL_GameInstance* GI = GetGameInstance<ULOL_GameInstance>())
+		{
+			GI->PendingLobbyResult = bVictory;
+		}
+	}
+}
+
+void ALOL_PlayerController::Server_ReturnToLobby_Implementation()
+{
+	UWorld* World = GetWorld();
+	const ALOL_GameState* GS = World->GetGameState<ALOL_GameState>();
+	if (!GS || !GS->HasMatchFinished() || !World->NextURL.IsEmpty() || World->IsInSeamlessTravel()) return;
+
+	// ServerTravel moves the whole room. Keep the banner for players who haven't clicked yet.
+	for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		ALOL_PlayerController* Other = Cast<ALOL_PlayerController>(It->Get());
+		bool bVictory = false;
+		if (Other && Other != this && Other->GetMatchVictory(bVictory))
+		{
+			Other->Client_KeepResultForLobby(bVictory);
+		}
+	}
+	World->ServerTravel(TEXT("/Game/Lobby/Lobby?game=/Game/Lobby/MyGM_Lobby.MyGM_Lobby_C?SeamlessTravel"), true);
 }
 
 void ALOL_PlayerController::SetupInputComponent()

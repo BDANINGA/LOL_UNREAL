@@ -12,11 +12,18 @@ class LOL_UNREAL_API ULOL_GameResultWidget : public UUserWidget
 public:
 	ULOL_GameResultWidget(const FObjectInitializer& ObjectInitializer);
 	void SetVictory(bool bVictory);
+	void FocusContinue();
+	FSimpleDelegate OnContinue;
 
 protected:
 	virtual void NativeOnInitialized() override;
 
 private:
+	UFUNCTION()
+	void HandleContinue();
+	UPROPERTY(Transient)
+	TObjectPtr<class UButton> ContinueButton;
+
 	UPROPERTY()
 	TObjectPtr<class UTexture2D> VictoryTexture;
 	UPROPERTY()

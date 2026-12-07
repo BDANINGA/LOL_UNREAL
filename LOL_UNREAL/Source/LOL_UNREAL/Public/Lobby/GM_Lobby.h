@@ -12,7 +12,7 @@ class LOL_UNREAL_API AGM_Lobby : public AGameModeBase
 public:
     AGM_Lobby();
 
-    virtual void OnPostLogin(AController* NewPlayer) override;
+    virtual void GenericPlayerInitialization(AController* NewPlayer) override;
 
     // 팀 변경 로직
     void MovePlayerToTeam(APlayerController* Player, uint8 TargetTeamID);

@@ -30,4 +30,9 @@ public:
     // 호스트 전용 게임 시작 요청
     UFUNCTION(BlueprintCallable, Server, Reliable, Category = "Lobby")
     void Server_StartGame();
+
+private:
+    void ShowLobby();
+    UPROPERTY(Transient)
+    TObjectPtr<class ULOL_GameResultWidget> MatchResult;
 };

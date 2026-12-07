@@ -5,6 +5,7 @@
 #include "Lobby/LOL_GameInstance.h"
 
 #include "Blueprint/UserWidget.h"
+#include "Widget/LOL_GameResultWidget.h"
 
 void APC_Lobby::BeginPlay()
 {
@@ -13,21 +14,21 @@ void APC_Lobby::BeginPlay()
     // 로컬 클라이언트인 경우, GameInstance에서 닉네임을 가져와 서버로 보냅니다.
     if (IsLocalController())
     {
-        if (LobbyWidgetClass)
-        {
-            LobbyWidget = CreateWidget<UUserWidget>(this, LobbyWidgetClass);
-            if (LobbyWidget)
-            {
-                LobbyWidget->AddToViewport();
-
-                // 마우스 커서 보이게 하기
-                bShowMouseCursor = true;
-                SetInputMode(FInputModeUIOnly());
-            }
-        }
         if (ULOL_GameInstance* GI = Cast<ULOL_GameInstance>(GetGameInstance()))
         {
             GI->CompleteLobbyJoin();
+            if (GI->PendingLobbyResult.IsSet())
+            {
+                MatchResult = CreateWidget<ULOL_GameResultWidget>(this, ULOL_GameResultWidget::StaticClass());
+                if (MatchResult)
+                {
+                    MatchResult->OnContinue.BindUObject(this, &ThisClass::ShowLobby);
+                    MatchResult->SetVictory(GI->PendingLobbyResult.GetValue());
+                    MatchResult->AddToPlayerScreen(5000);
+                    MatchResult->FocusContinue();
+                }
+                GI->PendingLobbyResult.Reset();
+            }
             UE_LOG(
                 LogTemp,
                 Log,
@@ -36,7 +37,24 @@ void APC_Lobby::BeginPlay()
                 static_cast<int32>(GetLocalRole()));
             Server_SetNickname(GI->MySavedNickname);
         }
+        if (!MatchResult) ShowLobby();
     }
+}
+
+void APC_Lobby::ShowLobby()
+{
+    if (MatchResult)
+    {
+        MatchResult->RemoveFromParent();
+        MatchResult = nullptr;
+    }
+    if (LobbyWidgetClass)
+    {
+        LobbyWidget = CreateWidget<UUserWidget>(this, LobbyWidgetClass);
+        if (LobbyWidget) LobbyWidget->AddToViewport();
+    }
+    bShowMouseCursor = true;
+    SetInputMode(FInputModeUIOnly());
 }
 
 void APC_Lobby::Server_SetNickname_Implementation(const FString& NewNickname)

@@ -5,6 +5,9 @@
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Image.h"
+#include "Components/Button.h"
+#include "Components/TextBlock.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/ScaleBox.h"
 #include "Engine/Texture2D.h"
 #include "UObject/ConstructorHelpers.h"
@@ -21,8 +24,7 @@ ULOL_GameResultWidget::ULOL_GameResultWidget(const FObjectInitializer& ObjectIni
 void ULOL_GameResultWidget::NativeOnInitialized()
 {
 	Super::NativeOnInitialized();
-	// Presentation only; existing Escape/quit controls remain available.
-	SetVisibility(ESlateVisibility::HitTestInvisible);
+	SetVisibility(ESlateVisibility::Visible);
 	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
 	WidgetTree->RootWidget = Root;
 
@@ -35,10 +37,44 @@ void ULOL_GameResultWidget::NativeOnInitialized()
 	UScaleBox* Scale = WidgetTree->ConstructWidget<UScaleBox>();
 	Scale->SetStretch(EStretch::ScaleToFit);
 	UCanvasPanelSlot* ImageSlot = Root->AddChildToCanvas(Scale);
-	ImageSlot->SetAnchors(FAnchors(0.18f, 0.15f, 0.82f, 0.85f));
+	ImageSlot->SetAnchors(FAnchors(0.18f, 0.12f, 0.82f, 0.73f));
 	ImageSlot->SetOffsets(FMargin(0.f));
 	ResultImage = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("ResultImage"));
 	Scale->SetContent(ResultImage);
+
+	UBorder* Frame = WidgetTree->ConstructWidget<UBorder>();
+	Frame->SetBrushColor(FLinearColor(0.72f, 0.46f, 0.14f));
+	Frame->SetPadding(FMargin(2.f));
+	UCanvasPanelSlot* ButtonSlot = Root->AddChildToCanvas(Frame);
+	ButtonSlot->SetAnchors(FAnchors(0.5f, 0.77f));
+	ButtonSlot->SetAlignment(FVector2D(0.5f, 0.f));
+	ButtonSlot->SetSize(FVector2D(180.f, 46.f));
+
+	ContinueButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("ContinueButton"));
+	ContinueButton->SetBackgroundColor(FLinearColor(0.095f, 0.19f, 0.22f));
+	ContinueButton->OnClicked.AddDynamic(this, &ThisClass::HandleContinue);
+	Frame->SetContent(ContinueButton);
+	UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>();
+	Label->SetText(NSLOCTEXT("GameResult", "Continue", "계속"));
+	Label->SetColorAndOpacity(FSlateColor(FLinearColor(1.f, 0.89f, 0.66f)));
+	ContinueButton->SetContent(Label);
+}
+
+void ULOL_GameResultWidget::FocusContinue()
+{
+	if (APlayerController* PC = GetOwningPlayer())
+	{
+		PC->bShowMouseCursor = true;
+		FInputModeUIOnly Mode;
+		Mode.SetWidgetToFocus(ContinueButton->TakeWidget());
+		PC->SetInputMode(Mode);
+		ContinueButton->SetUserFocus(PC);
+	}
+}
+
+void ULOL_GameResultWidget::HandleContinue()
+{
+	OnContinue.ExecuteIfBound();
 }
 
 void ULOL_GameResultWidget::SetVictory(bool bVictory)

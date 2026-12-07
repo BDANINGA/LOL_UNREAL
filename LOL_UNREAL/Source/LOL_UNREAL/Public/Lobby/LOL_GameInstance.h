@@ -38,6 +38,9 @@ public:
     UPROPERTY(BlueprintReadWrite, Category = "Player Data")
     uint8 MySavedTeamID = 0;
 
+    // Local result retained across the shared return trip until this player continues.
+    TOptional<bool> PendingLobbyResult;
+
     void BeginLobbyJoin(const FString& Address);
     void CompleteLobbyJoin();
 
